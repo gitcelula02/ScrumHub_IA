@@ -1,22 +1,17 @@
 import { Router } from 'express';
 import { projectController } from '../controllers/projectController.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { projectSchema } from '../utils/schemas.js';
 
 const router = Router();
 
-// Protect all project routes
-router.use(authMiddleware);
+router.use(authMiddleware as any);
 
-router.post('/', projectController.createProject);
-router.get('/', projectController.getProjects);
-router.get('/:id', projectController.getProjectDetails);
-router.post('/:id/chat', projectController.chatWithProject);
-router.post('/:projectId/sprints', projectController.createSprint);
-router.post('/:projectId/epics', projectController.createEpic);
-router.post('/:projectId/tasks', projectController.createTask);
-router.post('/:projectId/refine', projectController.refineBacklog);
-router.patch('/tasks/:taskId', projectController.updateTaskStatus);
-router.get('/:id/report', projectController.generateProjectReport);
-router.get('/:id/activity', projectController.getProjectActivity);
+router.get('/', projectController.list);
+router.post('/', validate(projectSchema), projectController.create);
+router.get('/:id', projectController.getById);
+router.patch('/:id', projectController.update);
+router.delete('/:id', projectController.remove);
 
 export default router;

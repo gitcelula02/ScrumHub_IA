@@ -1,11 +1,10 @@
-import { createFileRoute, useParams } from '@tanstack/react-router';
-import { ProjectBoardView } from '@/views/ProjectBoardView';
-
-const ProjectBoardRoute = () => {
-  const { projectId } = useParams({ from: '/projects/$projectId/' });
-  return <ProjectBoardView projectId={projectId} />;
-};
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/projects/$projectId/')({
-  component: ProjectBoardRoute,
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/projects/$projectId/sprints',
+      params: { projectId: params.projectId },
+    });
+  },
 });

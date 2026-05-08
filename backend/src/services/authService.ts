@@ -2,19 +2,23 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
+const JWT_SECRET = process.env.JWT_SECRET || 'this_is_a_very_long_and_secure_secret_key_32_chars';
 
 function getJwtExpiry(): string | number {
   const val = process.env.JWT_EXPIRES_IN || '7d';
-  const num = parseInt(val, 10);
-  return isNaN(num) ? val : num;
+  // If it's a pure numeric string, convert to number (seconds)
+  if (/^\d+$/.test(val)) {
+    return parseInt(val, 10);
+  }
+  // Otherwise return as string ('7d', '24h', etc)
+  return val;
 }
 
 export const authService = {
-  async register(email: string, passwordHash: string, fullName: string) {
+  async register(email: string, username: string, passwordHash: string) {
     const user = await prisma.user.create({
-      data: { email, passwordHash, fullName },
-      select: { id: true, email: true, fullName: true, avatarUrl: true }
+      data: { email, username, passwordHash },
+      select: { id: true, email: true, username: true, avatarUrl: true }
     });
 
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: getJwtExpiry() as any });
@@ -30,15 +34,15 @@ export const authService = {
 
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: getJwtExpiry() as any });
     return {
-      user: { id: user.id, email: user.email, fullName: user.fullName, avatarUrl: user.avatarUrl },
+      user: { id: user.id, email: user.email, username: user.username, avatarUrl: user.avatarUrl },
       token
     };
   },
 
-  async findUserById(id: string) {
+  async findUserById(id: number) {
     return prisma.user.findUnique({
       where: { id },
-      select: { id: true, email: true, fullName: true, avatarUrl: true }
+      select: { id: true, email: true, username: true, avatarUrl: true }
     });
   }
 };

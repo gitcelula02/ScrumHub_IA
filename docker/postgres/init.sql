@@ -1,41 +1,63 @@
--- Enable pgvector extension
+-- Habilitar extensión para RAG
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- Users table for authentication and basic profile
-CREATE TABLE IF NOT EXISTS users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email TEXT UNIQUE NOT NULL,
+-- Gestión de Usuarios
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
-    full_name TEXT NOT NULL,
     avatar_url TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    default_language VARCHAR(5) DEFAULT 'es',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- AI RAG Context / Embeddings table
--- Each project can have multiple documents vectorized
-CREATE TABLE IF NOT EXISTS project_embeddings (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id TEXT NOT NULL, -- Reference to MongoDB Project ID
+-- Preferencias de Roles SCRUM
+CREATE TABLE scrum_role_preferences (
+    id SERIAL PRIMARY KEY,
+    user_id INT REFERENCES users(id) ON DELETE CASCADE,
+    role_type VARCHAR(50) NOT NULL, -- product_owner, scrum_master, etc.
+    specialization VARCHAR(100),
+    is_primary BOOLEAN DEFAULT false
+);
+
+-- Bóveda de API Keys (Encriptadas)
+CREATE TABLE api_key_vault (
+    id SERIAL PRIMARY KEY,
+    user_id INT REFERENCES users(id) ON DELETE CASCADE,
+    provider VARCHAR(50) NOT NULL, -- openai, deepseek, etc.
+    encrypted_value TEXT NOT NULL,
+    public_alias VARCHAR(100),
+    is_shared BOOLEAN DEFAULT false,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Suscripciones y Créditos
+CREATE TABLE subscriptions (
+    id SERIAL PRIMARY KEY,
+    user_id INT REFERENCES users(id) ON DELETE CASCADE UNIQUE,
+    plan VARCHAR(20) DEFAULT 'free',
+    credits_remaining DECIMAL(10,2) DEFAULT 0.0,
+    current_period_end DATE
+);
+
+-- Configuración Polimórfica (UI/AI Settings)
+CREATE TABLE settings (
+    id SERIAL PRIMARY KEY,
+    type VARCHAR(30) NOT NULL, -- general, project, user
+    scope_id INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    config JSONB NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Embeddings para RAG (Vector Search)
+CREATE TABLE project_embeddings (
+    id SERIAL PRIMARY KEY,
+    project_id VARCHAR(50) NOT NULL, -- Referencia a MongoDB ID
     content TEXT NOT NULL,
     metadata JSONB,
-    embedding vector(1536), -- Standard size for OpenAI embeddings (text-embedding-3-small)
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- API Key Vault (Encrypted)
-CREATE TABLE IF NOT EXISTS api_key_vault (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    provider TEXT NOT NULL, -- e.g., 'openai', 'anthropic'
-    encrypted_key TEXT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- UI & AI Settings (using JSONB for flexibility)
-CREATE TABLE IF NOT EXISTS system_settings (
-    id SERIAL PRIMARY KEY,
-    key TEXT UNIQUE NOT NULL,
-    value JSONB NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    embedding vector(1536), -- text-embedding-3-small
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

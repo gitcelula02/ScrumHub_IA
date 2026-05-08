@@ -6,11 +6,11 @@ import { AuthRequest } from '../middleware/auth.js';
 export const authController = {
   async register(req: Request, res: Response) {
     try {
-      const { email, password, fullName } = req.body;
+      const { email, password, username } = req.body;
 
       // Business logic delegated to service
       const passwordHash = await bcrypt.hash(password, 10);
-      const result = await authService.register(email, passwordHash, fullName);
+      const result = await authService.register(email, username, passwordHash);
 
       res.status(201).json(result);
     } catch (error: any) {

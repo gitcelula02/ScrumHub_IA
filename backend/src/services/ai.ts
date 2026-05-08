@@ -67,8 +67,30 @@ export const aiService = {
    */
   async structuredChatCompletion(systemPrompt: string, userPrompt: string, schema: any) {
     if (!openai) {
-      // Fallback to basic mock response
-      return JSON.parse(await this.chatCompletion(systemPrompt, userPrompt) as string);
+      console.log('AI Mock Mode: Structured Completion');
+      // For tasks generation
+      if (schema?.properties?.tasks) {
+        return {
+          epics: [
+            { name: "Epic Simulado 1", description: "Descripción de prueba para Epic." },
+            { name: "Epic Simulado 2", description: "Otro Epic de prueba." }
+          ],
+          tasks: [
+            { title: "Tarea de prueba 1", description: "Mock task 1", epicName: "Epic Simulado 1" },
+            { title: "Tarea de prueba 2", description: "Mock task 2", epicName: "Epic Simulado 2" }
+          ]
+        };
+      }
+      // For suggestions
+      if (schema?.properties?.suggestion) {
+        return {
+          suggestion: "Deberías priorizar las tareas relacionadas a la DB.",
+          impact_level: "high",
+          actions: ["Refactor schema", "Add indexes"]
+        };
+      }
+      // Fallback
+      return {};
     }
 
     const response = await openai.chat.completions.create({

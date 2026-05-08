@@ -1,171 +1,113 @@
-import { Request, Response } from 'express';
-import { projectService } from '../services/projectService.js';
-import { aiService } from '../services/ai.js';
+import { Response } from 'express';
+import { prisma } from '../config/db.js';
+import { AuthRequest } from '../middleware/auth.js';
+
+function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    + '-' + Date.now();
+}
 
 export const projectController = {
-  async createProject(req: Request, res: Response) {
+  async create(req: AuthRequest, res: Response) {
     try {
-      const project = await projectService.createProject(req.body);
-      res.status(201).json(project);
+      const { name, description } = req.body;
+      const userId = req.userId!;
+
+      const project = await prisma.project.create({
+        data: {
+          name,
+          description: description ?? null,
+          slug: slugify(name),
+          createdByUserId: userId,
+        }
+      });
+
+      // _id alias for frontend compatibility
+      res.status(201).json({ ...project, _id: project.id });
     } catch (error: any) {
-      console.error('Create Project Error:', error);
-      res.status(500).json({ error: error.message });
-    }
-  },
-
-  async getProjects(_req: Request, res: Response) {
-    try {
-      const projects = await projectService.getAllProjects();
-      res.json(projects);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  },
-
-  async getProjectDetails(req: Request, res: Response) {
-    try {
-      const { id } = req.params;
-      const project = await projectService.getProjectDetails(id as string);
-      if (!project) return res.status(404).json({ error: 'Project not found' });
-      res.json(project);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  },
-
-  async chatWithProject(req: Request, res: Response) {
-    try {
-      const { id } = req.params;
-      const { message } = req.body;
-
-      const { performRAGSearch } = await import('../utils/rag.js');
-      const contextChunks = await performRAGSearch(id as string, message);
-
-      const contextText = contextChunks
-        .map((c: any) => `[Origen: ${JSON.parse(c.metadata).type}] ${c.content}`)
-        .join('\n\n');
-
-      const systemPrompt = `
-        Eres el Asistente AI de ScrumHub. Tienes acceso al contexto actual del proyecto.
-        Responde de forma concisa y profesional. Si no sabes algo, admítelo.
-        
-        CONTEXTO DEL PROYECTO:
-        ${contextText}
-      `;
-
-      const response = await aiService.chatCompletion(systemPrompt, message);
-      res.json({ response });
-    } catch (error: any) {
-      console.error('Chat Error:', error);
-      res.status(500).json({ error: error.message });
-    }
-  },
-
-  async updateTaskStatus(req: any, res: Response) {
-    try {
-      const { taskId } = req.params;
-      const task = await projectService.updateTaskStatus(taskId as string, req.body.status);
-      
-      // Emit event to project room
-      if (req.io) {
-        req.io.to(`project:${task.projectId}`).emit('task-updated', task);
+      console.error('[ProjectController] Create failed:', error.message);
+      if (error.code === 'P2002') {
+        return res.status(409).json({ error: 'A project with that name already exists.' });
       }
-      
-      res.json(task);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      res.status(500).json({ error: 'Failed to create project.' });
     }
   },
 
-  async generateProjectReport(req: Request, res: Response) {
+  async list(req: AuthRequest, res: Response) {
     try {
-      const { id } = req.params;
-      const project = await projectService.getProjectDetails(id as string);
-      if (!project) return res.status(404).json({ error: 'Project not found' });
-
-      const tasks = project.epics.flatMap((e) => e.tasks);
-      const stats = {
-        total: tasks.length,
-        todo: tasks.filter((t) => t.status === 'todo').length,
-        inProgress: tasks.filter((t) => t.status === 'in-progress').length,
-        done: tasks.filter((t) => t.status === 'done').length,
-      };
-
-      const systemPrompt = `
-        Eres un Consultor Senior de Estrategia Ágil. Analiza los datos del proyecto "${project.name}" y genera un REPORTE EJECUTIVO.
-        Usa un tono profesional, directo y orientado a resultados.
-      `;
-
-      const userPrompt = `
-        MÉTRICAS: ${JSON.stringify(stats)}
-        TAREAS: ${tasks.map((t) => `[${t.status}] ${t.title}`).join(', ')}
-      `;
-
-      const report = await aiService.chatCompletion(systemPrompt, userPrompt);
-      res.json({ report });
+      const userId = req.userId!;
+      const projects = await prisma.project.findMany({
+        where: { createdByUserId: userId },
+        orderBy: { createdAt: 'desc' }
+      });
+      res.json(projects.map((p: any) => ({ ...p, _id: p.id })));
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      console.error('[ProjectController] List failed:', error.message);
+      res.status(500).json({ error: 'Failed to fetch projects.' });
     }
   },
 
-  async createTask(req: any, res: Response) {
+  async getById(req: AuthRequest, res: Response) {
     try {
-      const { projectId } = req.params;
-      const task = await projectService.createTask(projectId as string, req.body);
-      
-      if (req.io) {
-        req.io.to(`project:${projectId}`).emit('task-created', task);
+      const project = await prisma.project.findFirst({
+        where: {
+          id: req.params.id as string,
+          createdByUserId: req.userId
+        },
+        include: {
+          epics: { include: { tasks: true } }
+        }
+      });
+
+      if (!project) {
+        return res.status(404).json({ error: 'Project not found.' });
       }
-      
-      res.status(201).json(task);
+
+      res.json({ ...project, _id: project.id });
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      console.error('[ProjectController] GetById failed:', error.message);
+      res.status(500).json({ error: 'Failed to fetch project.' });
     }
   },
 
-  async createSprint(req: Request, res: Response) {
+  async update(req: AuthRequest, res: Response) {
     try {
-      const { projectId } = req.params;
-      const sprint = await projectService.createSprint(projectId as string, req.body);
-      res.status(201).json(sprint);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  },
+      const { name, description, status } = req.body;
+      const project = await prisma.project.updateMany({
+        where: { id: req.params.id as string, createdByUserId: req.userId },
+        data: { name, description, status }
+      });
 
-  async createEpic(req: any, res: Response) {
-    try {
-      const { projectId } = req.params;
-      const epic = await projectService.createEpic(projectId as string, req.body);
-      
-      if (req.io) {
-        req.io.to(`project:${projectId}`).emit('epic-created', epic);
+      if (project.count === 0) {
+        return res.status(404).json({ error: 'Project not found or access denied.' });
       }
-      
-      res.status(201).json(epic);
+
+      const updated = await prisma.project.findUnique({ where: { id: req.params.id as string } });
+      res.json({ ...updated, _id: updated!.id });
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      console.error('[ProjectController] Update failed:', error.message);
+      res.status(500).json({ error: 'Failed to update project.' });
     }
   },
 
-  async refineBacklog(req: Request, res: Response) {
+  async remove(req: AuthRequest, res: Response) {
     try {
-      const { projectId } = req.params;
-      const result = await projectService.refineBacklog(projectId as string);
-      res.json(result);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  },
+      const deleted = await prisma.project.deleteMany({
+        where: { id: req.params.id as string, createdByUserId: req.userId }
+      });
 
-  async getProjectActivity(req: Request, res: Response) {
-    try {
-      const { id } = req.params;
-      const { activityService } = await import('../services/activityService.js');
-      const activity = await activityService.getProjectActivity(id as string);
-      res.json(activity);
+      if (deleted.count === 0) {
+        return res.status(404).json({ error: 'Project not found or access denied.' });
+      }
+
+      res.json({ message: 'Project deleted successfully.' });
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      console.error('[ProjectController] Delete failed:', error.message);
+      res.status(500).json({ error: 'Failed to delete project.' });
     }
   }
 };

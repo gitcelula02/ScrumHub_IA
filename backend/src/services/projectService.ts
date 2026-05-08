@@ -1,32 +1,43 @@
 import { prisma } from '../config/db.js';
 import { aiService } from './ai.js';
-import { syncToVectorStore } from '../utils/rag.js';
 import { activityService } from './activityService.js';
 
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+function sanitize(text: string) {
+  return text
+    .replace(/<[^>]*>?/gm, '')
+    .replace(/[{}\[\]()<>]/g, '')
+    .substring(0, 2000);
+}
+
+// ── Project Service ──────────────────────────────────────────────────────────
+
 export const projectService = {
-  async createProject(data: { name: string; description?: string; slug: string; generateAI?: boolean }) {
-    const { name, description, slug, generateAI = false } = data;
+  async createProject(data: {
+    name: string;
+    description?: string;
+    slug: string;
+    userId: number;
+    generateAI?: boolean;
+  }) {
+    const { name, description, slug, userId, generateAI = false } = data;
 
     const project = await prisma.project.create({
-      data: { name, description, slug },
+      data: { name, description, slug, createdByUserId: userId },
     });
 
     await activityService.log({
       projectId: project.id,
+      userId,
       action: 'PROJECT_CREATED',
       entity: 'project',
       details: { name, hasDescription: !!description, generateAI }
     });
 
-    if (description) {
-      await syncToVectorStore(project.id, description, {
-        type: 'project_description',
-        name: project.name,
-      });
-    }
-
     if (generateAI && description) {
-      await this.generateAIScoping(project.id, description);
+      // Fire-and-forget: don't block the response
+      this.generateAIScoping(project.id, description).catch(console.error);
     }
 
     return project;
@@ -34,95 +45,84 @@ export const projectService = {
 
   async generateAIScoping(projectId: string, description: string) {
     try {
-      // Security: Sanitize input to prevent prompt injection
-      const sanitizedDescription = description
-        .replace(/<[^>]*>?/gm, '') // Remove HTML tags
-        .replace(/[\{\}\[\]\(\)\<\>]/g, '') // Remove brackets/operators used in injection
-        .substring(0, 2000); // Limit length
+      const sanitizedDescription = sanitize(description);
 
-      const systemPrompt = "Eres un Senior Product Owner experto en metodologías ágiles y desglose de requerimientos.";
-      const userPrompt = `Analiza la siguiente descripción de proyecto y genera una estructura Scrum profesional. 
-      Genera 3-5 Epics y para cada Epic genera 2-3 User Stories detalladas.
-      
-      Descripción del Proyecto: ${sanitizedDescription}`;
+      const systemPrompt = 'Eres un Senior Product Owner experto en metodologías ágiles.';
+      const userPrompt = `Analiza esta descripción y genera 3-5 Epics y 2-3 User Stories por Epic.
+Descripción: ${sanitizedDescription}`;
 
       const schema = {
-        type: "object",
+        type: 'object',
         properties: {
           epics: {
-            type: "array",
+            type: 'array',
             items: {
-              type: "object",
+              type: 'object',
               properties: {
-                name: { type: "string" },
-                description: { type: "string" }
+                name: { type: 'string' },
+                description: { type: 'string' }
               },
-              required: ["name", "description"],
+              required: ['name', 'description'],
               additionalProperties: false
             }
           },
           tasks: {
-            type: "array",
+            type: 'array',
             items: {
-              type: "object",
+              type: 'object',
               properties: {
-                title: { type: "string" },
-                description: { type: "string" },
-                epicName: { type: "string" }
+                title: { type: 'string' },
+                description: { type: 'string' },
+                epicName: { type: 'string' }
               },
-              required: ["title", "description", "epicName"],
+              required: ['title', 'description', 'epicName'],
               additionalProperties: false
             }
           }
         },
-        required: ["epics", "tasks"],
+        required: ['epics', 'tasks'],
         additionalProperties: false
       };
 
       const scoping = await aiService.structuredChatCompletion(systemPrompt, userPrompt, schema);
 
-      if (scoping) {
-        await activityService.log({
-          projectId,
-          action: 'AI_SCOPING_GENERATED',
-          entity: 'project',
-          details: { epicCount: scoping.epics.length, taskCount: scoping.tasks.length }
+      if (!scoping?.epics) return;
+
+      for (const epicData of scoping.epics) {
+        const epic = await prisma.epic.create({
+          data: {
+            projectId,
+            title: epicData.name,   // schema uses 'title' not 'name'
+            description: epicData.description,
+          }
         });
 
-        for (const epicData of scoping.epics) {
-          const epic = await prisma.epic.create({
+        const epicTasks = (scoping.tasks as any[]).filter((t) => t.epicName === epicData.name);
+        for (const [idx, taskData] of epicTasks.entries()) {
+          await prisma.task.create({
             data: {
               projectId,
-              name: epicData.name,
-              description: epicData.description,
+              epicId: epic.id,
+              title: taskData.title,
+              description: taskData.description,
+              type: 'story',
+              statusId: 'todo',
+              priority: 'medium',
+              index: idx,
+              createdByUserId: 0,  // system-generated
             }
           });
-          
-          await syncToVectorStore(projectId, `Epic ${epic.name}: ${epic.description}`, {
-            type: 'epic',
-            id: epic.id,
-          });
-
-          const epicTasks = scoping.tasks.filter((t: any) => t.epicName === epicData.name);
-          for (const taskData of epicTasks) {
-            const task = await prisma.task.create({
-              data: {
-                projectId,
-                epicId: epic.id,
-                title: taskData.title,
-                description: taskData.description,
-              }
-            });
-
-            await syncToVectorStore(projectId, `Tarea ${task.title}: ${task.description}`, {
-              type: 'task',
-              id: task.id,
-            });
-          }
         }
       }
+
+      await activityService.log({
+        projectId,
+        action: 'AI_SCOPING_GENERATED',
+        entity: 'project',
+        details: { epicCount: scoping.epics.length, taskCount: scoping.tasks.length }
+      });
     } catch (error) {
-      console.error('Failed to generate AI scoping:', error);
+      console.error('[ProjectService] AI scoping failed:', error);
     }
   },
 
@@ -131,34 +131,18 @@ export const projectService = {
       where: { id },
       include: {
         epics: { include: { tasks: true } },
-        sprints: true,
       }
     });
   },
 
-  async getAllProjects() {
+  async getAllProjects(userId: number) {
     return prisma.project.findMany({
+      where: { createdByUserId: userId },
       orderBy: { createdAt: 'desc' },
     });
   },
 
-  async createSprint(projectId: string, data: { name: string; startDate: Date; endDate: Date }) {
-    const sprint = await prisma.sprint.create({
-      data: { ...data, projectId }
-    });
-
-    await activityService.log({
-      projectId,
-      action: 'SPRINT_CREATED',
-      entity: 'sprint',
-      entityId: sprint.id,
-      details: { name: sprint.name }
-    });
-
-    return sprint;
-  },
-
-  async createEpic(projectId: string, data: { name: string; description?: string }) {
+  async createEpic(projectId: string, data: { title: string; description?: string }) {
     const epic = await prisma.epic.create({
       data: { ...data, projectId }
     });
@@ -168,42 +152,60 @@ export const projectService = {
       action: 'EPIC_CREATED',
       entity: 'epic',
       entityId: epic.id,
-      details: { name: epic.name }
-    });
-    
-    await syncToVectorStore(projectId, `Epic ${epic.name}: ${epic.description || ''}`, {
-      type: 'epic',
-      id: epic.id,
+      details: { title: epic.title }
     });
 
     return epic;
   },
 
-  async createTask(projectId: string, data: { title: string; description?: string; epicId?: string; status?: string }) {
+  async createTask(
+    projectId: string,
+    userId: number,
+    data: {
+      title: string;
+      description?: string;
+      epicId?: string;
+      statusId?: string;
+      priority?: string;
+      type?: string;
+    }
+  ) {
+    // Get next index for the column
+    const lastTask = await prisma.task.findFirst({
+      where: { projectId, statusId: data.statusId ?? 'todo' },
+      orderBy: { index: 'desc' }
+    });
+
     const task = await prisma.task.create({
-      data: { ...data, projectId }
+      data: {
+        projectId,
+        title: data.title,
+        description: data.description,
+        epicId: data.epicId,
+        statusId: data.statusId ?? 'todo',
+        priority: data.priority ?? 'medium',
+        type: data.type ?? 'task',
+        index: (lastTask?.index ?? -1) + 1,
+        createdByUserId: userId,
+      }
     });
 
     await activityService.log({
       projectId,
+      userId,
       action: 'TASK_CREATED',
       entity: 'task',
       entityId: task.id,
       details: { title: task.title }
     });
 
-    await syncToVectorStore(projectId, `Tarea ${task.title}: ${task.description || ''}`, {
-      type: 'task',
-      id: task.id,
-    });
-
     return task;
   },
 
-  async updateTaskStatus(taskId: string, status: string) {
+  async updateTaskStatus(taskId: string, statusId: string, index: number) {
     const task = await prisma.task.update({
       where: { id: taskId },
-      data: { status }
+      data: { statusId, index }
     });
 
     await activityService.log({
@@ -211,7 +213,7 @@ export const projectService = {
       action: 'TASK_STATUS_UPDATED',
       entity: 'task',
       entityId: task.id,
-      details: { title: task.title, newStatus: status }
+      details: { title: task.title, newStatus: statusId }
     });
 
     return task;
@@ -222,32 +224,20 @@ export const projectService = {
     if (!project) throw new Error('Project not found');
 
     const tasks = project.epics.flatMap(e => e.tasks);
-    const systemPrompt = "Eres un Scrum Master experto en refinamiento de backlog.";
-    const userPrompt = `Analiza estas tareas y sugiere 3 mejoras de prioridad o claridad: ${JSON.stringify(tasks.map(t => t.title))}`;
+    const systemPrompt = 'Eres un Scrum Master experto en refinamiento de backlog.';
+    const userPrompt = `Analiza estas tareas y sugiere 3 mejoras: ${JSON.stringify(tasks.map(t => t.title))}`;
 
     const schema = {
-      type: "object",
+      type: 'object',
       properties: {
-        suggestion: { type: "string" },
-        impact_level: { type: "string", enum: ["high", "medium", "low"] },
-        actions: {
-          type: "array",
-          items: { type: "string" }
-        }
+        suggestion: { type: 'string' },
+        impact_level: { type: 'string', enum: ['high', 'medium', 'low'] },
+        actions: { type: 'array', items: { type: 'string' } }
       },
-      required: ["suggestion", "impact_level", "actions"],
+      required: ['suggestion', 'impact_level', 'actions'],
       additionalProperties: false
     };
 
-    const refinement = await aiService.structuredChatCompletion(systemPrompt, userPrompt, schema);
-
-    await activityService.log({
-      projectId,
-      action: 'BACKLOG_REFINED',
-      entity: 'project',
-      details: { impact: refinement.impact_level }
-    });
-
-    return refinement;
+    return aiService.structuredChatCompletion(systemPrompt, userPrompt, schema);
   }
 };

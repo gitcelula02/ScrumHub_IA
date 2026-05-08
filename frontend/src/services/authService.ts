@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from './api';
 
 export interface LoginCredentials {
   email: string;
@@ -8,50 +8,27 @@ export interface LoginCredentials {
 export interface RegisterData {
   email: string;
   password: string;
-  fullName: string;
+  username: string;
 }
 
 export interface AuthResponse {
   user: {
-    id: string;
+    id: number;
     email: string;
-    fullName: string;
+    username: string;
   };
   token: string;
 }
 
 export interface User {
-  id: string;
+  id: number;
   email: string;
-  fullName: string;
+  username: string;
 }
-
-const api = axios.create({
-  baseURL: '/api/auth',
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      window.location.href = '/login';
-    }
-    return Promise.reject(error);
-  }
-);
 
 export const authService = {
   async login(credentials: LoginCredentials): Promise<AuthResponse> {
-    const response = await api.post('/login', credentials);
+    const response = await api.post('/auth/login', credentials);
     if (response.data.token) {
       localStorage.setItem('token', response.data.token);
     }
@@ -59,12 +36,15 @@ export const authService = {
   },
 
   async register(data: RegisterData): Promise<AuthResponse> {
-    const response = await api.post('/register', data);
+    const response = await api.post('/auth/register', data);
+    if (response.data.token) {
+      localStorage.setItem('token', response.data.token);
+    }
     return response.data;
   },
 
   async getMe(): Promise<User> {
-    const response = await api.get('/me');
+    const response = await api.get('/auth/me');
     return response.data;
   },
 

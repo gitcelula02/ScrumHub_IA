@@ -14,12 +14,14 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as BacklogRouteImport } from './routes/backlog'
 import { Route as AiChatRouteImport } from './routes/ai-chat'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects.$projectId/index'
 import { Route as ProjectsProjectIdSprintsRouteImport } from './routes/projects.$projectId/sprints'
+import { Route as ProjectsProjectIdEpicsRouteImport } from './routes/projects.$projectId/epics'
 import { Route as ProjectsProjectIdBacklogRouteImport } from './routes/projects.$projectId/backlog'
 import { Route as ProjectsProjectIdAiChatRouteImport } from './routes/projects.$projectId/ai-chat'
 
@@ -46,6 +48,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BacklogRoute = BacklogRouteImport.update({
@@ -79,6 +86,11 @@ const ProjectsProjectIdSprintsRoute =
     path: '/sprints',
     getParentRoute: () => ProjectsProjectIdRoute,
   } as any)
+const ProjectsProjectIdEpicsRoute = ProjectsProjectIdEpicsRouteImport.update({
+  id: '/epics',
+  path: '/epics',
+  getParentRoute: () => ProjectsProjectIdRoute,
+} as any)
 const ProjectsProjectIdBacklogRoute =
   ProjectsProjectIdBacklogRouteImport.update({
     id: '/backlog',
@@ -95,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ai-chat': typeof AiChatRoute
   '/backlog': typeof BacklogRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
@@ -103,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId': typeof ProjectsProjectIdRouteWithChildren
   '/projects/$projectId/ai-chat': typeof ProjectsProjectIdAiChatRoute
   '/projects/$projectId/backlog': typeof ProjectsProjectIdBacklogRoute
+  '/projects/$projectId/epics': typeof ProjectsProjectIdEpicsRoute
   '/projects/$projectId/sprints': typeof ProjectsProjectIdSprintsRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
 }
@@ -110,6 +124,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ai-chat': typeof AiChatRoute
   '/backlog': typeof BacklogRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
@@ -117,6 +132,7 @@ export interface FileRoutesByTo {
   '/sprints': typeof SprintsRoute
   '/projects/$projectId/ai-chat': typeof ProjectsProjectIdAiChatRoute
   '/projects/$projectId/backlog': typeof ProjectsProjectIdBacklogRoute
+  '/projects/$projectId/epics': typeof ProjectsProjectIdEpicsRoute
   '/projects/$projectId/sprints': typeof ProjectsProjectIdSprintsRoute
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
 }
@@ -125,6 +141,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/ai-chat': typeof AiChatRoute
   '/backlog': typeof BacklogRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
@@ -133,6 +150,7 @@ export interface FileRoutesById {
   '/projects/$projectId': typeof ProjectsProjectIdRouteWithChildren
   '/projects/$projectId/ai-chat': typeof ProjectsProjectIdAiChatRoute
   '/projects/$projectId/backlog': typeof ProjectsProjectIdBacklogRoute
+  '/projects/$projectId/epics': typeof ProjectsProjectIdEpicsRoute
   '/projects/$projectId/sprints': typeof ProjectsProjectIdSprintsRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
 }
@@ -142,6 +160,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-chat'
     | '/backlog'
+    | '/dashboard'
     | '/login'
     | '/profile'
     | '/register'
@@ -150,6 +169,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/projects/$projectId/ai-chat'
     | '/projects/$projectId/backlog'
+    | '/projects/$projectId/epics'
     | '/projects/$projectId/sprints'
     | '/projects/$projectId/'
   fileRoutesByTo: FileRoutesByTo
@@ -157,6 +177,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-chat'
     | '/backlog'
+    | '/dashboard'
     | '/login'
     | '/profile'
     | '/register'
@@ -164,6 +185,7 @@ export interface FileRouteTypes {
     | '/sprints'
     | '/projects/$projectId/ai-chat'
     | '/projects/$projectId/backlog'
+    | '/projects/$projectId/epics'
     | '/projects/$projectId/sprints'
     | '/projects/$projectId'
   id:
@@ -171,6 +193,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-chat'
     | '/backlog'
+    | '/dashboard'
     | '/login'
     | '/profile'
     | '/register'
@@ -179,6 +202,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/projects/$projectId/ai-chat'
     | '/projects/$projectId/backlog'
+    | '/projects/$projectId/epics'
     | '/projects/$projectId/sprints'
     | '/projects/$projectId/'
   fileRoutesById: FileRoutesById
@@ -187,6 +211,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AiChatRoute: typeof AiChatRoute
   BacklogRoute: typeof BacklogRoute
+  DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
@@ -232,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/backlog': {
       id: '/backlog'
       path: '/backlog'
@@ -274,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdSprintsRouteImport
       parentRoute: typeof ProjectsProjectIdRoute
     }
+    '/projects/$projectId/epics': {
+      id: '/projects/$projectId/epics'
+      path: '/epics'
+      fullPath: '/projects/$projectId/epics'
+      preLoaderRoute: typeof ProjectsProjectIdEpicsRouteImport
+      parentRoute: typeof ProjectsProjectIdRoute
+    }
     '/projects/$projectId/backlog': {
       id: '/projects/$projectId/backlog'
       path: '/backlog'
@@ -294,6 +333,7 @@ declare module '@tanstack/react-router' {
 interface ProjectsProjectIdRouteChildren {
   ProjectsProjectIdAiChatRoute: typeof ProjectsProjectIdAiChatRoute
   ProjectsProjectIdBacklogRoute: typeof ProjectsProjectIdBacklogRoute
+  ProjectsProjectIdEpicsRoute: typeof ProjectsProjectIdEpicsRoute
   ProjectsProjectIdSprintsRoute: typeof ProjectsProjectIdSprintsRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
 }
@@ -301,6 +341,7 @@ interface ProjectsProjectIdRouteChildren {
 const ProjectsProjectIdRouteChildren: ProjectsProjectIdRouteChildren = {
   ProjectsProjectIdAiChatRoute: ProjectsProjectIdAiChatRoute,
   ProjectsProjectIdBacklogRoute: ProjectsProjectIdBacklogRoute,
+  ProjectsProjectIdEpicsRoute: ProjectsProjectIdEpicsRoute,
   ProjectsProjectIdSprintsRoute: ProjectsProjectIdSprintsRoute,
   ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
 }
@@ -312,6 +353,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AiChatRoute: AiChatRoute,
   BacklogRoute: BacklogRoute,
+  DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,

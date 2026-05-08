@@ -19,24 +19,6 @@ services:
     networks:
       - scrumhub-network
 
-  mongodb:
-    image: mongo:latest
-    container_name: scrumhub-mongodb
-    restart: always
-    environment:
-      MONGO_INITDB_DATABASE: scrumhub_docs
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodb_data:/data/db
-      - ./docker/mongodb/init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    networks:
-      - scrumhub-network
-
   backend:
     build:
       context: ./backend
@@ -47,14 +29,12 @@ services:
       - NODE_ENV=development
       - PORT=4000
       - DATABASE_URL=postgresql://admin:password@postgres:5432/scrumhub
-      - MONGODB_URI=mongodb://mongodb:27017/scrumhub_docs
       - JWT_SECRET=this_is_a_very_long_and_secure_secret_key_32_chars
       - FRONTEND_URL=http://localhost:3000
     ports:
       - "4000:4000"
     depends_on:
       - postgres
-      - mongodb
     deploy:
       resources:
         limits:
@@ -85,4 +65,3 @@ networks:
 
 volumes:
   postgres_data:
-  mongodb_data:

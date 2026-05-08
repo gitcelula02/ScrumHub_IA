@@ -1,0 +1,67 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { KanbanBoard } from '../components/kanban/KanbanBoard';
+import { Kanban, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { projectService } from '../services/projectService';
+
+export const Route = createFileRoute('/dashboard')({
+  component: Dashboard,
+});
+
+function Dashboard() {
+  const [projects, setProjects] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    projectService.list().then(setProjects).finally(() => setLoading(false));
+  }, []);
+
+  const activeProject = projects[0];
+
+  if (loading) {
+    return (
+      <VSCLayout>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="animate-pulse text-text-main/40">Synchronizing workspace...</div>
+        </div>
+      </VSCLayout>
+    );
+  }
+
+  return (
+    <VSCLayout>
+      <div className="h-full flex flex-col space-y-6 animate-in fade-in duration-500 p-6">
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold mb-1">
+              {activeProject ? `Project: ${activeProject.name}` : 'No Projects Found'}
+            </h1>
+            <p className="text-text-main/60">
+              {activeProject ? activeProject.description : 'Create a project to start managing tasks with AI.'}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button className="vsc-button px-4 py-2 flex items-center gap-2">
+              <Plus size={16} />
+              <span>Create Sprint</span>
+            </button>
+          </div>
+        </header>
+
+        {activeProject ? (
+          <div className="flex-1 flex flex-col min-h-0">
+            <KanbanBoard projectId={activeProject._id} />
+          </div>
+        ) : (
+          <div className="flex-1 flex items-center justify-center border border-dashed border-border rounded-lg">
+            <div className="text-center space-y-4">
+              <Kanban size={48} className="mx-auto text-text-main/20" />
+              <p className="text-text-main/50 italic">Initialize your first project to activate the AI workspace.</p>
+              <button className="vsc-button mx-auto px-6 py-2">Create New Project</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </VSCLayout>
+  );
+}

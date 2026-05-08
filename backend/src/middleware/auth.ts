@@ -8,19 +8,24 @@ if (!process.env.JWT_SECRET) {
 const JWT_SECRET = process.env.JWT_SECRET;
 
 export interface AuthRequest extends Request {
-  userId?: string;
+  userId?: number;
 }
 
 export const authMiddleware = (req: AuthRequest, res: Response, next: NextFunction) => {
-  const token = req.header('Authorization')?.replace('Bearer ', '');
+  const authHeader = req.header('Authorization');
+  const token = authHeader?.replace('Bearer ', '');
 
-  if (!token) return res.status(401).json({ error: 'No token, authorization denied' });
+  if (!token) {
+    console.warn(`[AuthMiddleware] No token provided for ${req.method} ${req.originalUrl}`);
+    return res.status(401).json({ error: 'No token, authorization denied' });
+  }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: number };
     req.userId = decoded.userId;
     next();
-  } catch (err) {
+  } catch (err: any) {
+    console.error(`[AuthMiddleware] Token invalid for ${req.method} ${req.originalUrl}: ${err.message}`);
     res.status(401).json({ error: 'Token is not valid' });
   }
 };

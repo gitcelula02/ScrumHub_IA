@@ -1,111 +1,98 @@
+import { useState, useEffect } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
-import { projectService } from '@/services/projectService';
-import { Rocket, Clock, Box, ChevronRight, Terminal, Files, Code, Zap } from 'lucide-react';
-import { cn } from '@/utils/cn';
+import { taskService } from '../../services/taskService';
+import { FileCode, Clock, Tag, ChevronRight, Search } from 'lucide-react';
+import type { Task } from '../../types/index';
 
 export const Route = createFileRoute('/projects/$projectId/backlog')({
-  component: () => <ProjectBacklog />,
+  component: ProjectBacklogView,
 });
 
-const ProjectBacklog = () => {
+function ProjectBacklogView() {
   const { projectId } = Route.useParams();
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const { data: project, isLoading } = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => projectService.getProjectDetails(projectId),
-  });
-
-  if (isLoading) return <div className="p-10 font-mono text-[10px] opacity-40 animate-pulse">READING BACKLOG_V1.DAT...</div>;
+  useEffect(() => {
+    taskService.getByProject(projectId)
+      .then(setTasks)
+      .finally(() => setLoading(false));
+  }, [projectId]);
 
   return (
-    <div className="flex flex-col h-full bg-vscode-bg font-mono animate-fade-in">
-      <header className="h-12 px-6 border-b border-white/5 flex items-center justify-between bg-vscode-activity-bar/20 backdrop-blur-md">
-        <div className="flex items-center gap-2">
-          <Files size={14} className="text-vscode-blue" />
-          <h2 className="text-[11px] font-black text-white/80 tracking-widest uppercase">
-            Project_Backlog_{projectId.substring(0,6)}
+    <div className="flex flex-col h-full bg-vscode-bg font-mono animate-in fade-in duration-500 overflow-hidden">
+      <header className="h-14 px-6 border-b border-white/5 flex items-center justify-between bg-activity-bar/30">
+        <div className="flex items-center gap-4">
+          <div className="p-2 bg-accent/10 rounded">
+            <FileCode size={16} className="text-accent" />
+          </div>
+          <h2 className="text-[12px] font-black text-white/90 tracking-tighter uppercase leading-none">
+            Project Backlog
           </h2>
         </div>
-        <div className="flex items-center gap-4">
-          <span className="text-[9px] opacity-40 flex items-center gap-1"><Terminal size={10} /> READ_ONLY</span>
-          <span className="text-[9px] opacity-40 flex items-center gap-1"><Code size={10} /> JSON_FORMAT</span>
+        
+        <div className="flex-1 max-w-md mx-10">
+          <div className="relative group">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-main/20 group-focus-within:text-accent" size={14} />
+            <input 
+              type="text" 
+              placeholder="SEARCH_TASKS..." 
+              className="w-full bg-activity-bar/50 border border-white/5 rounded px-10 py-1.5 text-[11px] focus:outline-hidden focus:border-accent/30 transition-all"
+            />
+          </div>
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
-        {project?.epics?.map((epic) => (
-          <div key={epic.id} className="group">
-            <div className="flex items-center gap-3 mb-4 px-2 border-l-2 border-vscode-blue/30 group-hover:border-vscode-blue transition-all">
-              <Rocket size={16} className="text-vscode-blue opacity-50" />
-              <h3 className="font-black text-[11px] text-white/90 tracking-tighter uppercase">{epic.name}</h3>
-              <div className="h-px flex-1 bg-white/5" />
-              <span className="text-[9px] font-bold opacity-30 tracking-widest">ENUM: {epic.tasks.length}</span>
-            </div>
-
-            <div className="space-y-1 ml-4">
-              {epic.tasks.map((task) => (
-                <div key={task.id} className="flex items-center gap-4 py-2 px-4 rounded hover:bg-vscode-hover/30 transition-all border border-transparent hover:border-white/5 group/item">
-                  <div className="flex items-center gap-3 shrink-0">
-                    <ChevronRight size={12} className="opacity-20 group-hover/item:opacity-100 transition-all" />
-                    <div className={cn(
-                      "w-1.5 h-1.5 rounded-full",
-                      task.status === 'done' ? "bg-accent-green" : task.status === 'in-progress' ? "bg-vscode-blue" : "bg-white/10"
-                    )} />
-                  </div>
-                  
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3">
-                      <span className="text-[11px] font-bold text-vscode-text-bright truncate">{task.title}</span>
-                      <span className="text-[8px] font-black text-vscode-blue/40 uppercase tracking-widest">ID:{task.id.substring(0,4)}</span>
-                    </div>
-                    <p className="text-[10px] text-vscode-text/30 truncate mt-0.5">{task.description || 'NO_DESCRIPTION_PROVIDED'}</p>
-                  </div>
-
-                  <div className="flex items-center gap-6 shrink-0 text-[9px] font-bold tracking-widest opacity-20 group-hover/item:opacity-100 transition-all">
-                    <div className="flex items-center gap-2">
-                      <Clock size={10} />
-                      <span>{task.status.toUpperCase()}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Zap size={10} />
-                      <span>PRIORITY:MID</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              
-              {epic.tasks.length === 0 && (
-                <div className="py-4 px-8 text-[10px] opacity-20 italic font-medium uppercase tracking-widest border-l border-dashed border-white/5 ml-4">
-                  Empty_Sequence
-                </div>
-              )}
-            </div>
+      <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+        {loading ? (
+          <div className="space-y-4">
+            {[1,2,3,4].map(i => (
+              <div key={i} className="h-16 bg-activity-bar/20 animate-pulse rounded border border-white/5" />
+            ))}
           </div>
-        ))}
-
-        {(!project?.epics || project.epics.length === 0) && (
-          <div className="flex flex-col items-center justify-center py-32 opacity-20 text-center space-y-4">
-            <Box size={48} strokeWidth={1} />
-            <div className="text-[10px] font-black tracking-widest uppercase">No data clusters found in this volume.</div>
+        ) : tasks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 text-text-main/20 space-y-4">
+            <FileCode size={48} strokeWidth={1} />
+            <p className="text-sm font-bold uppercase tracking-[0.2em]">Empty_Backlog</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {tasks.map((task) => (
+              <div 
+                key={task._id} 
+                className="group flex items-center gap-4 p-4 bg-activity-bar/10 border border-white/5 rounded hover:bg-activity-bar/20 hover:border-accent/20 transition-all cursor-default"
+              >
+                <ChevronRight size={14} className="text-text-main/20 group-hover:text-accent" />
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[10px] font-bold text-accent-purple bg-accent-purple/10 px-1.5 rounded uppercase">Task</span>
+                    <h4 className="text-[13px] font-bold text-text-bright">{task.title}</h4>
+                  </div>
+                  <p className="text-[11px] text-text-main/50 line-clamp-1">{task.description || 'No description provided.'}</p>
+                </div>
+                
+                <div className="flex items-center gap-6 pr-4">
+                  <div className="flex items-center gap-1.5">
+                    <Tag size={12} className="text-text-main/30" />
+                    <span className={`text-[10px] font-bold uppercase ${
+                      task.priority === 'high' ? 'text-red-400' :
+                      task.priority === 'medium' ? 'text-orange-400' : 'text-green-400'
+                    }`}>
+                      {task.priority}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Clock size={12} className="text-text-main/30" />
+                    <span className="text-[10px] font-bold text-text-main/40 uppercase">
+                      {task.statusId}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
-
-      <footer className="h-8 bg-vscode-activity-bar border-t border-white/5 flex items-center px-6 text-[9px] font-bold text-vscode-text/40 justify-between select-none">
-        <div className="flex items-center gap-4">
-          <span>LINE: {allTasksCount(project)}</span>
-          <span>CH: {JSON.stringify(project).length}</span>
-        </div>
-        <div className="flex items-center gap-4">
-          <span className="text-vscode-blue">UTF-8</span>
-          <span className="text-accent-green">SCHEMA: STABLE</span>
-        </div>
-      </footer>
     </div>
   );
-};
-
-const allTasksCount = (project: any) => {
-  return project?.epics?.reduce((acc: number, epic: any) => acc + epic.tasks.length, 0) || 0;
-};
+}
